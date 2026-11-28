@@ -17,6 +17,14 @@ usage against the limits of the selected MCU and shows the largest symbols.
 `elf_parser`, `mcu_db` and `analyzer_core` form the `memscope_core` static
 library without GTK dependencies.
 
+## MCU database
+
+`data/mcu_db.csv` holds one MCU per line in the format
+`vendor,model,flash_kb,ram_kb`. Sizes are in KiB.
+
+RP2040 has no internal Flash. The database lists 2048 KiB, the typical
+external QSPI Flash size of RP2040 boards.
+
 ## Build
 
 Requirements: C11 compiler, CMake 3.16 or newer, GTK 3 development files.
