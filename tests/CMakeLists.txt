@@ -1,1 +1,34 @@
 # Unit and integration tests for memscope_core.
+
+add_executable(test_elf_sections test_elf_sections.c)
+target_link_libraries(test_elf_sections PRIVATE memscope_core)
+target_compile_options(test_elf_sections PRIVATE ${MEMSCOPE_WARNINGS})
+
+# Cross-compiled firmware fixture. Skipped without the ARM toolchain.
+find_program(ARM_GCC arm-none-eabi-gcc)
+find_program(ARM_SIZE arm-none-eabi-size)
+
+if(ARM_GCC AND ARM_SIZE)
+    set(FIRMWARE_ELF ${CMAKE_CURRENT_BINARY_DIR}/firmware.elf)
+    add_custom_command(
+        OUTPUT ${FIRMWARE_ELF}
+        COMMAND ${ARM_GCC} -mcpu=cortex-m3 -mthumb -nostdlib -O1 -std=c11
+                -Wall -Wextra -Wpedantic -Wl,-e,reset_handler
+                ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/firmware.c
+                -o ${FIRMWARE_ELF}
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/firmware.c
+        COMMENT "Building ARM test firmware"
+        VERBATIM
+    )
+    add_custom_target(test_firmware ALL DEPENDS ${FIRMWARE_ELF})
+
+    add_test(NAME elf_sections_vs_size
+        COMMAND ${CMAKE_COMMAND}
+            -DSIZE_TOOL=${ARM_SIZE}
+            -DFIRMWARE=${FIRMWARE_ELF}
+            -DTEST_EXE=$<TARGET_FILE:test_elf_sections>
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sections.cmake
+    )
+else()
+    message(STATUS "arm-none-eabi toolchain not found, firmware test skipped")
+endif()
