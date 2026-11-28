@@ -66,7 +66,12 @@ cmake -S . -B build -DMEMSCOPE_BUILD_GUI=OFF
 cmake --build build
 ```
 
-The build copies `data/mcu_db.csv` next to the `memscope` executable.
+MemScope reads the MCU database at startup from the first existing location:
+
+1. the file given with `--db path/to/mcu_db.csv`;
+2. `data/mcu_db.csv` in the source tree, so edits apply after a restart
+   without rebuilding;
+3. `mcu_db.csv` next to the executable; the build keeps this copy up to date.
 
 ## Run
 
