@@ -38,6 +38,14 @@ if(MEMSCOPE_BUILD_GUI)
     )
     target_link_libraries(memscope PRIVATE memscope_core PkgConfig::GTK3)
     target_compile_options(memscope PRIVATE ${MEMSCOPE_WARNINGS})
+
+    # MCU database is read at runtime from the executable directory.
+    add_custom_command(TARGET memscope POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${CMAKE_CURRENT_SOURCE_DIR}/data/mcu_db.csv
+                $<TARGET_FILE_DIR:memscope>/mcu_db.csv
+        VERBATIM
+    )
 endif()
 
 enable_testing()
