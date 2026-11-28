@@ -1,0 +1,12 @@
+# Build output
+build/
+*.o
+*.a
+*.elf
+*.map
+
+# Editor and local tool settings
+.vscode/
+.claude/
+CLAUDE.md
+CLAUDE.local.md
