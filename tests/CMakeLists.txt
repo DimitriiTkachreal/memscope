@@ -18,6 +18,14 @@ add_test(NAME mcu_db COMMAND test_mcu_db
     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/mcu_db_malformed.csv
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
+add_executable(test_analyzer_core test_analyzer_core.c)
+target_link_libraries(test_analyzer_core PRIVATE memscope_core)
+target_compile_options(test_analyzer_core PRIVATE ${MEMSCOPE_WARNINGS})
+if(NOT MSVC)
+    target_link_libraries(test_analyzer_core PRIVATE m)
+endif()
+add_test(NAME analyzer_core COMMAND test_analyzer_core)
+
 # Cross-compiled firmware fixture. Skipped without the ARM toolchain.
 find_program(ARM_GCC arm-none-eabi-gcc)
 find_program(ARM_SIZE arm-none-eabi-size)
