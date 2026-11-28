@@ -39,10 +39,48 @@ static char *db_path_from_argv0(const char *argv0)
     return path;
 }
 
-/* A3 setup: loads MCU limits and the model list for the GUI. */
-static int load_mcu_list(app_state *app, const char *argv0)
+static char *dup_string(const char *s)
 {
-    char         *path = db_path_from_argv0(argv0);
+    size_t len = strlen(s) + 1;
+    char  *copy = malloc(len);
+
+    if (copy != NULL) {
+        memcpy(copy, s, len);
+    }
+    return copy;
+}
+
+static int file_readable(const char *path)
+{
+    FILE *fp = fopen(path, "r");
+
+    if (fp == NULL) {
+        return 0;
+    }
+    fclose(fp);
+    return 1;
+}
+
+/* Database lookup order:
+ * 1. path given with --db;
+ * 2. data/mcu_db.csv in the source tree, so edits apply without a rebuild;
+ * 3. mcu_db.csv next to the executable, for a copied or installed binary. */
+static char *choose_db_path(const char *db_arg, const char *argv0)
+{
+    if (db_arg != NULL) {
+        return dup_string(db_arg);
+    }
+#ifdef MEMSCOPE_SOURCE_DB
+    if (file_readable(MEMSCOPE_SOURCE_DB)) {
+        return dup_string(MEMSCOPE_SOURCE_DB);
+    }
+#endif
+    return db_path_from_argv0(argv0);
+}
+
+/* A3 setup: loads MCU limits and the model list for the GUI. */
+static int load_mcu_list(app_state *app, char *path)
+{
     size_t        err_line = 0;
     size_t        i;
     mcu_db_status st;
@@ -123,32 +161,37 @@ static int analyze(void *user, const char *elf_path, size_t mcu_index,
 
 int main(int argc, char **argv)
 {
-    app_state  app;
-    gui_config cfg;
-    int        rc;
-    int        i;
+    app_state   app;
+    gui_config  cfg;
+    const char *db_arg = NULL;
+    int         rc;
+    int         i;
 
     memset(&app, 0, sizeof(app));
-    if (!load_mcu_list(&app, argv[0])) {
-        mcu_db_free(&app.db);
-        return 1;
-    }
-
     memset(&cfg, 0, sizeof(cfg));
-    cfg.mcu_names  = app.mcu_names;
-    cfg.mcu_count  = mcu_db_count(&app.db);
-    cfg.analyze    = analyze;
-    cfg.user       = &app;
-    /* Usage: memscope [--smoke-test] [firmware.elf [MCU]] */
+
+    /* Usage: memscope [--smoke-test] [--db mcu_db.csv] [firmware.elf [MCU]] */
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--smoke-test") == 0) {
             cfg.smoke_test = 1;
+        } else if (strcmp(argv[i], "--db") == 0 && i + 1 < argc) {
+            db_arg = argv[++i];
         } else if (cfg.initial_elf == NULL) {
             cfg.initial_elf = argv[i];
         } else if (cfg.initial_mcu == NULL) {
             cfg.initial_mcu = argv[i];
         }
     }
+
+    if (!load_mcu_list(&app, choose_db_path(db_arg, argv[0]))) {
+        free(app.mcu_names);
+        mcu_db_free(&app.db);
+        return 1;
+    }
+    cfg.mcu_names = app.mcu_names;
+    cfg.mcu_count = mcu_db_count(&app.db);
+    cfg.analyze   = analyze;
+    cfg.user      = &app;
 
     rc = gui_run(argc, argv, &cfg);
 
