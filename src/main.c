@@ -126,6 +126,7 @@ int main(int argc, char **argv)
     app_state  app;
     gui_config cfg;
     int        rc;
+    int        i;
 
     memset(&app, 0, sizeof(app));
     if (!load_mcu_list(&app, argv[0])) {
@@ -138,7 +139,16 @@ int main(int argc, char **argv)
     cfg.mcu_count  = mcu_db_count(&app.db);
     cfg.analyze    = analyze;
     cfg.user       = &app;
-    cfg.smoke_test = argc > 1 && strcmp(argv[1], "--smoke-test") == 0;
+    /* Usage: memscope [--smoke-test] [firmware.elf [MCU]] */
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--smoke-test") == 0) {
+            cfg.smoke_test = 1;
+        } else if (cfg.initial_elf == NULL) {
+            cfg.initial_elf = argv[i];
+        } else if (cfg.initial_mcu == NULL) {
+            cfg.initial_mcu = argv[i];
+        }
+    }
 
     rc = gui_run(argc, argv, &cfg);
 
