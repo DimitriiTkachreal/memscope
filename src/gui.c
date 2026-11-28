@@ -25,6 +25,7 @@ typedef struct {
     GtkListStore     *symbols;
     gui_view          view;
     int               has_view;
+    int               use_initial_elf;
 } gui_state;
 
 /* A5: pie chart of used versus free memory, red above the threshold. */
@@ -179,6 +180,7 @@ static void show_error(gui_state *st, const char *path, const char *msg)
                                     "Cannot analyze %s", name);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
                                              "%s", msg);
+    gtk_window_set_title(GTK_WINDOW(dialog), "MemScope error");
     gtk_dialog_run(GTK_DIALOG(dialog));
     gtk_widget_destroy(dialog);
     g_free(name);
@@ -193,7 +195,11 @@ static void on_input_changed(GtkWidget *widget, gpointer data)
     char       err[ERR_LEN] = "";
 
     (void)widget;
-    path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(st->chooser));
+    path =gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(st->chooser));
+    if (path == NULL && st->use_initial_elf) {
+        /* Chooser may not report a preselected file synchronously. */
+        path = g_strdup(st->cfg->initial_elf);
+    }
     mcu  = gtk_combo_box_get_active(GTK_COMBO_BOX(st->combo));
     if (path == NULL || mcu < 0) {
         g_free(path);
@@ -276,6 +282,30 @@ static void build_window(gui_state *st)
     gtk_container_add(GTK_CONTAINER(st->window), vbox);
 }
 
+/* Applies command-line preselection after the window is shown. */
+static gboolean apply_initial_input(gpointer data)
+{
+    gui_state *st = data;
+    size_t     i;
+
+    if (st->cfg->initial_mcu != NULL) {
+        for (i = 0; i < st->cfg->mcu_count; i++) {
+            if (g_ascii_strcasecmp(st->cfg->mcu_names[i],
+                                   st->cfg->initial_mcu) == 0) {
+                gtk_combo_box_set_active(GTK_COMBO_BOX(st->combo), (gint)i);
+                break;
+            }
+        }
+    }
+    if (st->cfg->initial_elf != NULL) {
+        gtk_file_chooser_set_filename(GTK_FILE_CHOOSER(st->chooser),
+                                      st->cfg->initial_elf);
+        st->use_initial_elf = 1;
+        on_input_changed(st->chooser, st);
+    }
+    return G_SOURCE_REMOVE;
+}
+
 static gboolean quit_smoke_test(gpointer data)
 {
     (void)data;
@@ -296,6 +326,9 @@ int gui_run(int argc, char **argv, const gui_config *cfg)
 
     build_window(&st);
     gtk_widget_show_all(st.window);
+    if (cfg->initial_elf != NULL || cfg->initial_mcu != NULL) {
+        g_idle_add(apply_initial_input, &st);
+    }
     if (cfg->smoke_test) {
         g_timeout_add(200, quit_smoke_test, NULL);
     }

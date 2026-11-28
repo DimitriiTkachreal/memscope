@@ -26,7 +26,9 @@ typedef struct {
     size_t             mcu_count;
     gui_analyze_fn     analyze;
     void              *user;
-    int                smoke_test; /* build window, then exit at once */
+    const char        *initial_elf; /* optional preselected firmware path */
+    const char        *initial_mcu; /* optional preselected model name */
+    int                smoke_test;  /* build window, then exit at once */
 } gui_config;
 
 /* Smoke test exit code without a display; ctest reports it as skipped. */
