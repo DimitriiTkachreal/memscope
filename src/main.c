@@ -1,3 +1,9 @@
+/* Program entry: wires A1..A5. gui runs A1 input selection and calls
+ * analyze() for A2 elf_parser, A3 mcu_db, A4 analyzer_core; the result is
+ * returned to gui for A5 display. */
+
+#include "analyzer_core.h"
+#include "elf_parser.h"
 #include "gui.h"
 #include "mcu_db.h"
 
@@ -10,6 +16,7 @@
 typedef struct {
     mcu_db       db;
     const char **mcu_names;
+    elf_image    image;
 } app_state;
 
 /* Builds "<directory of argv0>/mcu_db.csv"; falls back to the current dir. */
@@ -68,16 +75,50 @@ static int load_mcu_list(app_state *app, const char *argv0)
     return 1;
 }
 
-/* Placeholder until A2 and A4 are wired. */
-static int analyze_stub(void *user, const char *elf_path, size_t mcu_index,
-                        gui_view *view, char *err, size_t err_len)
+/* Called by A1 on input change: A2 parse, A3 limits, A4 analysis.
+ * The parsed image is kept in app until the next call, for A5 display. */
+static int analyze(void *user, const char *elf_path, size_t mcu_index,
+                   gui_view *view, char *err, size_t err_len)
 {
-    (void)user;
-    (void)elf_path;
-    (void)mcu_index;
-    (void)view;
-    snprintf(err, err_len, "analysis is not connected yet");
-    return 1;
+    app_state      *app = user;
+    const mcu_info *mcu;
+    elf_status      est;
+    mcu_db_status   dst;
+    analyzer_status ast;
+
+    memset(view, 0, sizeof(*view));
+    elf_free(&app->image);
+
+    /* A2 */
+    est = elf_load(elf_path, &app->image);
+    if (est != ELF_OK) {
+        snprintf(err, err_len, "%s", elf_status_str(est));
+        return 1;
+    }
+
+    /* A3 */
+    if (mcu_index >= mcu_db_count(&app->db)) {
+        snprintf(err, err_len, "%s", mcu_db_status_str(MCU_DB_ERR_NOT_FOUND));
+        return 1;
+    }
+    dst = mcu_db_find(&app->db, app->mcu_names[mcu_index], &mcu);
+    if (dst != MCU_DB_OK) {
+        snprintf(err, err_len, "%s", mcu_db_status_str(dst));
+        return 1;
+    }
+
+    /* A4 */
+    ast = analyzer_run(&app->image.sections, mcu->flash_bytes, mcu->ram_bytes,
+                       &view->result);
+    if (ast != ANALYZER_OK) {
+        snprintf(err, err_len, "%s", analyzer_status_str(ast));
+        return 1;
+    }
+    analyzer_sort_symbols(app->image.symbols, app->image.symbol_count);
+
+    view->symbols      = app->image.symbols;
+    view->symbol_count = app->image.symbol_count;
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -95,12 +136,13 @@ int main(int argc, char **argv)
     memset(&cfg, 0, sizeof(cfg));
     cfg.mcu_names  = app.mcu_names;
     cfg.mcu_count  = mcu_db_count(&app.db);
-    cfg.analyze    = analyze_stub;
+    cfg.analyze    = analyze;
     cfg.user       = &app;
     cfg.smoke_test = argc > 1 && strcmp(argv[1], "--smoke-test") == 0;
 
     rc = gui_run(argc, argv, &cfg);
 
+    elf_free(&app.image);
     free(app.mcu_names);
     mcu_db_free(&app.db);
     return rc;
