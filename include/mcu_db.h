@@ -33,6 +33,16 @@ typedef struct mcu_db {
  * 1-based line number if err_line is not NULL. On error db is left empty. */
 mcu_db_status mcu_db_load(const char *path, mcu_db *db, size_t *err_line);
 
+/* Finds model by name, case-insensitive. */
+mcu_db_status mcu_db_find(const mcu_db *db, const char *model,
+                          const mcu_info **out);
+
+/* Number of entries, for GUI list building. */
+size_t mcu_db_count(const mcu_db *db);
+
+/* Entry at index, or NULL if index is out of range. */
+const mcu_info *mcu_db_get(const mcu_db *db, size_t index);
+
 /* Releases memory owned by db and resets it. */
 void mcu_db_free(mcu_db *db);
 

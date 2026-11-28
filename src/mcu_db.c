@@ -166,6 +166,54 @@ mcu_db_status mcu_db_load(const char *path, mcu_db *db, size_t *err_line)
     return st;
 }
 
+/* ASCII case-insensitive equality, strcasecmp is not standard C. */
+static int equals_nocase(const char *a, const char *b)
+{
+    while (*a != '\0' && *b != '\0') {
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) {
+            return 0;
+        }
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+mcu_db_status mcu_db_find(const mcu_db *db, const char *model,
+                          const mcu_info **out)
+{
+    size_t i;
+
+    if (out != NULL) {
+        *out = NULL;
+    }
+    if (db == NULL || model == NULL) {
+        return MCU_DB_ERR_NOT_FOUND;
+    }
+    for (i = 0; i < db->count; i++) {
+        if (equals_nocase(db->items[i].model, model)) {
+            if (out != NULL) {
+                *out = &db->items[i];
+            }
+            return MCU_DB_OK;
+        }
+    }
+    return MCU_DB_ERR_NOT_FOUND;
+}
+
+size_t mcu_db_count(const mcu_db *db)
+{
+    return db != NULL ? db->count : 0;
+}
+
+const mcu_info *mcu_db_get(const mcu_db *db, size_t index)
+{
+    if (db == NULL || index >= db->count) {
+        return NULL;
+    }
+    return &db->items[index];
+}
+
 void mcu_db_free(mcu_db *db)
 {
     if (db == NULL) {
