@@ -6,6 +6,14 @@
 #define ERR_LEN    256
 #define CHART_SIZE 260
 
+enum {
+    COL_NAME,
+    COL_TYPE,
+    COL_ADDR,
+    COL_SIZE,
+    COL_COUNT
+};
+
 typedef struct {
     const gui_config *cfg;
     GtkWidget        *window;
@@ -14,6 +22,7 @@ typedef struct {
     GtkWidget        *status;
     GtkWidget        *flash_area;
     GtkWidget        *ram_area;
+    GtkListStore     *symbols;
     gui_view          view;
     int               has_view;
 } gui_state;
@@ -98,6 +107,67 @@ static GtkWidget *build_chart(gui_state *st, GCallback draw_cb)
     return area;
 }
 
+/* A5: fills the table from symbols already sorted by analyzer_core. */
+static void fill_symbols(gui_state *st)
+{
+    size_t i;
+
+    gtk_list_store_clear(st->symbols);
+    if (!st->has_view) {
+        return;
+    }
+    for (i = 0; i < st->view.symbol_count; i++) {
+        const elf_symbol *s = &st->view.symbols[i];
+        char              addr[16];
+
+        g_snprintf(addr, sizeof(addr), "0x%08X", (unsigned)s->addr);
+        gtk_list_store_insert_with_values(st->symbols, NULL, -1,
+            COL_NAME, s->name,
+            COL_TYPE, s->type == ELF_SYM_FUNC ? "function" : "object",
+            COL_ADDR, addr,
+            COL_SIZE, (guint)s->size,
+            -1);
+    }
+}
+
+static void add_column(GtkWidget *view, const char *title, int col,
+                       gfloat xalign)
+{
+    GtkCellRenderer   *cell = gtk_cell_renderer_text_new();
+    GtkTreeViewColumn *column;
+
+    g_object_set(cell, "xalign", xalign, NULL);
+    column = gtk_tree_view_column_new_with_attributes(title, cell, "text",
+                                                      col, NULL);
+    gtk_tree_view_column_set_sort_column_id(column, col);
+    gtk_tree_view_column_set_resizable(column, TRUE);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(view), column);
+}
+
+static GtkWidget *build_symbol_table(gui_state *st)
+{
+    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+    GtkWidget *view;
+
+    st->symbols = gtk_list_store_new(COL_COUNT, G_TYPE_STRING, G_TYPE_STRING,
+                                     G_TYPE_STRING, G_TYPE_UINT);
+    /* Default order: size descending, as produced by analyzer_core. */
+    gtk_tree_sortable_set_sort_column_id(GTK_TREE_SORTABLE(st->symbols),
+                                         COL_SIZE, GTK_SORT_DESCENDING);
+
+    view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(st->symbols));
+    g_object_unref(st->symbols); /* view holds the reference */
+    add_column(view, "Symbol", COL_NAME, 0.0f);
+    add_column(view, "Type", COL_TYPE, 0.0f);
+    add_column(view, "Address", COL_ADDR, 0.0f);
+    add_column(view, "Size, B", COL_SIZE, 1.0f);
+
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_container_add(GTK_CONTAINER(scroll), view);
+    return scroll;
+}
+
 /* A1: runs analysis once both the file and the MCU are selected. */
 static void on_input_changed(GtkWidget *widget, gpointer data)
 {
@@ -119,6 +189,7 @@ static void on_input_changed(GtkWidget *widget, gpointer data)
     gtk_label_set_text(GTK_LABEL(st->status), st->has_view ? "" : err);
     gtk_widget_queue_draw(st->flash_area);
     gtk_widget_queue_draw(st->ram_area);
+    fill_symbols(st);
     g_free(path);
 }
 
@@ -182,6 +253,7 @@ static void build_window(gui_state *st)
 
     gtk_box_pack_start(GTK_BOX(vbox), st->status, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), charts, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox), build_symbol_table(st), TRUE, TRUE, 0);
     gtk_container_add(GTK_CONTAINER(st->window), vbox);
 }
 
