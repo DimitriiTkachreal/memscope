@@ -3,7 +3,8 @@
 #include <gtk/gtk.h>
 #include <string.h>
 
-#define ERR_LEN 256
+#define ERR_LEN    256
+#define CHART_SIZE 260
 
 typedef struct {
     const gui_config *cfg;
@@ -11,9 +12,91 @@ typedef struct {
     GtkWidget        *chooser;
     GtkWidget        *combo;
     GtkWidget        *status;
+    GtkWidget        *flash_area;
+    GtkWidget        *ram_area;
     gui_view          view;
     int               has_view;
 } gui_state;
+
+/* A5: pie chart of used versus free memory, red above the threshold. */
+static void draw_pie(cairo_t *cr, int width, int height, const char *title,
+                     const mem_usage *u)
+{
+    double cx = width / 2.0;
+    double cy = height / 2.0 + 10.0;
+    double r  = MIN(width, height) / 2.0 - 30.0;
+    double fraction = 0.0;
+    double start = -G_PI / 2.0;
+    char   text[96];
+
+    if (r < 10.0) {
+        return;
+    }
+    if (u != NULL) {
+        fraction = CLAMP(u->percent / 100.0, 0.0, 1.0);
+    }
+
+    /* Free part. */
+    cairo_set_source_rgb(cr, 0.85, 0.87, 0.89);
+    cairo_arc(cr, cx, cy, r, 0.0, 2.0 * G_PI);
+    cairo_fill(cr);
+
+    /* Used part. */
+    if (fraction > 0.0) {
+        if (u->warning) {
+            cairo_set_source_rgb(cr, 0.84, 0.16, 0.16);
+        } else {
+            cairo_set_source_rgb(cr, 0.20, 0.46, 0.80);
+        }
+        cairo_move_to(cr, cx, cy);
+        cairo_arc(cr, cx, cy, r, start, start + fraction * 2.0 * G_PI);
+        cairo_close_path(cr);
+        cairo_fill(cr);
+    }
+
+    cairo_set_source_rgb(cr, 0.10, 0.10, 0.10);
+    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL,
+                           CAIRO_FONT_WEIGHT_BOLD);
+    cairo_set_font_size(cr, 14.0);
+    if (u != NULL) {
+        g_snprintf(text, sizeof(text), "%s: %.1f %%  (%" G_GUINT64_FORMAT
+                   " / %u B)", title, u->percent, (guint64)u->used,
+                   (unsigned)u->limit);
+    } else {
+        g_snprintf(text, sizeof(text), "%s: no data", title);
+    }
+    cairo_move_to(cr, 8.0, 18.0);
+    cairo_show_text(cr, text);
+}
+
+static gboolean on_draw_flash(GtkWidget *w, cairo_t *cr, gpointer data)
+{
+    gui_state *st = data;
+
+    draw_pie(cr, gtk_widget_get_allocated_width(w),
+             gtk_widget_get_allocated_height(w), "Flash",
+             st->has_view ? &st->view.result.flash : NULL);
+    return FALSE;
+}
+
+static gboolean on_draw_ram(GtkWidget *w, cairo_t *cr, gpointer data)
+{
+    gui_state *st = data;
+
+    draw_pie(cr, gtk_widget_get_allocated_width(w),
+             gtk_widget_get_allocated_height(w), "RAM",
+             st->has_view ? &st->view.result.ram : NULL);
+    return FALSE;
+}
+
+static GtkWidget *build_chart(gui_state *st, GCallback draw_cb)
+{
+    GtkWidget *area = gtk_drawing_area_new();
+
+    gtk_widget_set_size_request(area, CHART_SIZE, CHART_SIZE);
+    g_signal_connect(area, "draw", draw_cb, st);
+    return area;
+}
 
 /* A1: runs analysis once both the file and the MCU are selected. */
 static void on_input_changed(GtkWidget *widget, gpointer data)
@@ -34,6 +117,8 @@ static void on_input_changed(GtkWidget *widget, gpointer data)
     st->has_view = st->cfg->analyze(st->cfg->user, path, (size_t)mcu,
                                     &st->view, err, sizeof(err)) == 0;
     gtk_label_set_text(GTK_LABEL(st->status), st->has_view ? "" : err);
+    gtk_widget_queue_draw(st->flash_area);
+    gtk_widget_queue_draw(st->ram_area);
     g_free(path);
 }
 
@@ -72,6 +157,7 @@ static void build_window(gui_state *st)
 {
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     GtkWidget *input = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *charts = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
 
     st->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(st->window), "MemScope");
@@ -89,7 +175,13 @@ static void build_window(gui_state *st)
     gtk_box_pack_start(GTK_BOX(input), st->combo, FALSE, FALSE, 0);
 
     gtk_box_pack_start(GTK_BOX(vbox), input, FALSE, FALSE, 0);
+    st->flash_area = build_chart(st, G_CALLBACK(on_draw_flash));
+    st->ram_area   = build_chart(st, G_CALLBACK(on_draw_ram));
+    gtk_box_pack_start(GTK_BOX(charts), st->flash_area, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(charts), st->ram_area, TRUE, TRUE, 0);
+
     gtk_box_pack_start(GTK_BOX(vbox), st->status, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(vbox), charts, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(st->window), vbox);
 }
 
