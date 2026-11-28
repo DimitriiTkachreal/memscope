@@ -4,6 +4,12 @@ add_executable(test_elf_sections test_elf_sections.c)
 target_link_libraries(test_elf_sections PRIVATE memscope_core)
 target_compile_options(test_elf_sections PRIVATE ${MEMSCOPE_WARNINGS})
 
+add_executable(test_elf_errors test_elf_errors.c)
+target_link_libraries(test_elf_errors PRIVATE memscope_core)
+target_compile_options(test_elf_errors PRIVATE ${MEMSCOPE_WARNINGS})
+add_test(NAME elf_error_codes COMMAND test_elf_errors
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
 # Cross-compiled firmware fixture. Skipped without the ARM toolchain.
 find_program(ARM_GCC arm-none-eabi-gcc)
 find_program(ARM_SIZE arm-none-eabi-size)
