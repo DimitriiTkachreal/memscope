@@ -10,6 +10,14 @@ target_compile_options(test_elf_errors PRIVATE ${MEMSCOPE_WARNINGS})
 add_test(NAME elf_error_codes COMMAND test_elf_errors
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
+add_executable(test_mcu_db test_mcu_db.c)
+target_link_libraries(test_mcu_db PRIVATE memscope_core)
+target_compile_options(test_mcu_db PRIVATE ${MEMSCOPE_WARNINGS})
+add_test(NAME mcu_db COMMAND test_mcu_db
+    ${PROJECT_SOURCE_DIR}/data/mcu_db.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/mcu_db_malformed.csv
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
 # Cross-compiled firmware fixture. Skipped without the ARM toolchain.
 find_program(ARM_GCC arm-none-eabi-gcc)
 find_program(ARM_SIZE arm-none-eabi-size)
