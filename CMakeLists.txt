@@ -40,12 +40,16 @@ if(MEMSCOPE_BUILD_GUI)
     target_compile_options(memscope PRIVATE ${MEMSCOPE_WARNINGS})
 
     # MCU database is read at runtime from the executable directory.
-    add_custom_command(TARGET memscope POST_BUILD
+    # A separate target runs on every build, so CSV edits are copied even
+    # when the executable itself is up to date.
+    add_custom_target(mcu_db_data ALL
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 ${CMAKE_CURRENT_SOURCE_DIR}/data/mcu_db.csv
                 $<TARGET_FILE_DIR:memscope>/mcu_db.csv
+        COMMENT "Updating mcu_db.csv next to memscope"
         VERBATIM
     )
+    add_dependencies(mcu_db_data memscope)
 endif()
 
 enable_testing()
