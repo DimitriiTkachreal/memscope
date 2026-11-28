@@ -57,6 +57,16 @@ if(ARM_GCC AND ARM_SIZE)
             -DTEST_EXE=$<TARGET_FILE:test_elf_sections>
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sections.cmake
     )
+
+    # A2 -> A3 -> A4 chain on the firmware fixture.
+    add_executable(test_pipeline test_pipeline.c)
+    target_link_libraries(test_pipeline PRIVATE memscope_core)
+    target_compile_options(test_pipeline PRIVATE ${MEMSCOPE_WARNINGS})
+    if(NOT MSVC)
+        target_link_libraries(test_pipeline PRIVATE m)
+    endif()
+    add_test(NAME pipeline COMMAND test_pipeline
+        ${FIRMWARE_ELF} ${PROJECT_SOURCE_DIR}/data/mcu_db.csv)
 else()
     message(STATUS "arm-none-eabi toolchain not found, firmware test skipped")
 endif()
