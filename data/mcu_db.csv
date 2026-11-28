@@ -1,0 +1,7 @@
+vendor,model,flash_kb,ram_kb
+STMicroelectronics,STM32F103C8,64,20
+STMicroelectronics,STM32F401RE,512,96
+STMicroelectronics,STM32F411CE,512,128
+Microchip,ATmega328P,32,2
+Nordic Semiconductor,nRF52832,512,64
+Raspberry Pi,RP2040,2048,264
