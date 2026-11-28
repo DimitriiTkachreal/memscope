@@ -168,6 +168,22 @@ static GtkWidget *build_symbol_table(gui_state *st)
     return scroll;
 }
 
+static void show_error(gui_state *st, const char *path, const char *msg)
+{
+    GtkWidget *dialog;
+    gchar     *name = g_path_get_basename(path);
+
+    dialog = gtk_message_dialog_new(GTK_WINDOW(st->window),
+                                    GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                                    GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
+                                    "Cannot analyze %s", name);
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+                                             "%s", msg);
+    gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
+    g_free(name);
+}
+
 /* A1: runs analysis once both the file and the MCU are selected. */
 static void on_input_changed(GtkWidget *widget, gpointer data)
 {
@@ -190,6 +206,9 @@ static void on_input_changed(GtkWidget *widget, gpointer data)
     gtk_widget_queue_draw(st->flash_area);
     gtk_widget_queue_draw(st->ram_area);
     fill_symbols(st);
+    if (!st->has_view) {
+        show_error(st, path, err);
+    }
     g_free(path);
 }
 
