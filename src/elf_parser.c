@@ -11,6 +11,12 @@
 
 #define EHDR_SIZE 52u
 #define SHDR_SIZE 40u
+#define SYM_SIZE  16u
+
+#define SHT_SYMTAB 2u
+#define STT_OBJECT 1u
+#define STT_FUNC   2u
+#define ELF32_ST_TYPE(info) ((info) & 0x0Fu)
 
 /* Whole file loaded into memory. */
 typedef struct {
@@ -187,6 +193,88 @@ static void sum_sections(const elf_buffer *buf, const Elf32_Ehdr *eh,
     }
 }
 
+static void parse_sym(const uint8_t *p, Elf32_Sym *sym)
+{
+    sym->st_name  = read_u32(p);
+    sym->st_value = read_u32(p + 4);
+    sym->st_size  = read_u32(p + 8);
+    sym->st_info  = p[12];
+    sym->st_other = p[13];
+    sym->st_shndx = read_u16(p + 14);
+}
+
+static char *dup_string(const char *s)
+{
+    size_t len = strlen(s) + 1;
+    char  *copy = malloc(len);
+
+    if (copy != NULL) {
+        memcpy(copy, s, len);
+    }
+    return copy;
+}
+
+/* Collects named object and function symbols from .symtab. */
+static elf_status load_symbols(const elf_buffer *buf, const Elf32_Ehdr *eh,
+                               const Elf32_Shdr *shdrs, elf_image *img)
+{
+    const Elf32_Shdr *symtab = NULL;
+    const Elf32_Shdr *strtab;
+    uint32_t          entsize;
+    uint32_t          count;
+    uint32_t          i;
+    uint16_t          s;
+
+    for (s = 0; s < eh->e_shnum; s++) {
+        if (shdrs[s].sh_type == SHT_SYMTAB) {
+            symtab = &shdrs[s];
+            break;
+        }
+    }
+    if (symtab == NULL) {
+        return ELF_OK; /* stripped image */
+    }
+    if (symtab->sh_link >= eh->e_shnum ||
+        (symtab->sh_entsize != 0 && symtab->sh_entsize < SYM_SIZE) ||
+        !in_bounds(buf, symtab->sh_offset, symtab->sh_size)) {
+        return ELF_ERR_FORMAT;
+    }
+    strtab  = &shdrs[symtab->sh_link];
+    entsize = symtab->sh_entsize != 0 ? symtab->sh_entsize : SYM_SIZE;
+    count   = symtab->sh_size / entsize;
+
+    img->symbols = calloc(count != 0 ? count : 1u, sizeof(*img->symbols));
+    if (img->symbols == NULL) {
+        return ELF_ERR_NOMEM;
+    }
+    for (i = 0; i < count; i++) {
+        Elf32_Sym   sym;
+        const char *name;
+        unsigned    type;
+        elf_symbol *out;
+
+        parse_sym(buf->data + symtab->sh_offset + (size_t)i * entsize, &sym);
+        type = ELF32_ST_TYPE(sym.st_info);
+        if (type != STT_OBJECT && type != STT_FUNC) {
+            continue;
+        }
+        name = strtab_get(buf, strtab, sym.st_name);
+        if (name == NULL || name[0] == '\0') {
+            continue;
+        }
+        out = &img->symbols[img->symbol_count];
+        out->name = dup_string(name);
+        if (out->name == NULL) {
+            return ELF_ERR_NOMEM;
+        }
+        out->addr = sym.st_value;
+        out->size = sym.st_size;
+        out->type = type == STT_FUNC ? ELF_SYM_FUNC : ELF_SYM_OBJECT;
+        img->symbol_count++;
+    }
+    return ELF_OK;
+}
+
 elf_status elf_load(const char *path, elf_image *img)
 {
     uint8_t    *data = NULL;
@@ -208,6 +296,7 @@ elf_status elf_load(const char *path, elf_image *img)
     }
     if (st == ELF_OK) {
         sum_sections(&buf, &eh, shdrs, &img->sections);
+        st = load_symbols(&buf, &eh, shdrs, img);
     }
 
     free(shdrs);
