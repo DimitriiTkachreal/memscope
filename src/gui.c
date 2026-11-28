@@ -289,7 +289,7 @@ int gui_run(int argc, char **argv, const gui_config *cfg)
 
     if (!gtk_init_check(&argc, &argv)) {
         g_printerr("memscope: cannot open display\n");
-        return 1;
+        return cfg->smoke_test ? GUI_SKIP_NO_DISPLAY : 1;
     }
     memset(&st, 0, sizeof(st));
     st.cfg = cfg;

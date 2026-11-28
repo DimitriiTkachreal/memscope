@@ -26,6 +26,12 @@ if(NOT MSVC)
 endif()
 add_test(NAME analyzer_core COMMAND test_analyzer_core)
 
+# GUI smoke test: window builds and exits. Skipped without a display.
+if(MEMSCOPE_BUILD_GUI)
+    add_test(NAME gui_smoke COMMAND memscope --smoke-test)
+    set_tests_properties(gui_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 20)
+endif()
+
 # Cross-compiled firmware fixture. Skipped without the ARM toolchain.
 find_program(ARM_GCC arm-none-eabi-gcc)
 find_program(ARM_SIZE arm-none-eabi-size)

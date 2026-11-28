@@ -29,6 +29,9 @@ typedef struct {
     int                smoke_test; /* build window, then exit at once */
 } gui_config;
 
+/* Smoke test exit code without a display; ctest reports it as skipped. */
+#define GUI_SKIP_NO_DISPLAY 77
+
 /* Initializes GTK and runs the main window. Returns process exit code. */
 int gui_run(int argc, char **argv, const gui_config *cfg);
 
