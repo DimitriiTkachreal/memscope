@@ -32,6 +32,9 @@ analyzer_status analyzer_run(const elf_section_sizes *sections,
                              uint32_t flash_limit, uint32_t ram_limit,
                              analysis_result *result);
 
+/* Sorts symbols in place by size descending, ties by name ascending. */
+void analyzer_sort_symbols(elf_symbol *symbols, size_t count);
+
 /* Returns a static description of status. */
 const char *analyzer_status_str(analyzer_status status);
 

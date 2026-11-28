@@ -1,5 +1,6 @@
 #include "analyzer_core.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 static void fill_usage(mem_usage *u, uint64_t used, uint32_t limit)
@@ -29,6 +30,24 @@ analyzer_status analyzer_run(const elf_section_sizes *sections,
     fill_usage(&result->flash, flash_used, flash_limit);
     fill_usage(&result->ram, ram_used, ram_limit);
     return ANALYZER_OK;
+}
+
+static int compare_symbols(const void *pa, const void *pb)
+{
+    const elf_symbol *a = pa;
+    const elf_symbol *b = pb;
+
+    if (a->size != b->size) {
+        return a->size < b->size ? 1 : -1;
+    }
+    return strcmp(a->name, b->name);
+}
+
+void analyzer_sort_symbols(elf_symbol *symbols, size_t count)
+{
+    if (symbols != NULL && count > 1) {
+        qsort(symbols, count, sizeof(*symbols), compare_symbols);
+    }
 }
 
 const char *analyzer_status_str(analyzer_status status)
