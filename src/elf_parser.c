@@ -26,7 +26,7 @@ typedef struct {
 
 static uint16_t read_u16(const uint8_t *p)
 {
-    return (uint16_t)((p[0] << 8) | p[1]);
+    return (uint16_t)(p[0] | (p[1] << 8));
 }
 
 static uint32_t read_u32(const uint8_t *p)
