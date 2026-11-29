@@ -1,5 +1,7 @@
 # MemScope
 
+[![CI_CD](https://github.com/DimitriiTkachreal/memscope/actions/workflows/ci_cd.yml/badge.svg)](https://github.com/DimitriiTkachreal/memscope/actions/workflows/ci_cd.yml)
+
 Desktop utility for static analysis of microcontroller memory usage.
 MemScope parses a linked `.elf` firmware image, computes Flash and RAM
 usage against the limits of the selected MCU and shows the largest symbols.
@@ -29,6 +31,12 @@ src/       module sources
 data/      mcu_db.csv
 tests/     unit and integration tests, ARM test firmware source
 ```
+
+## Continuous integration
+
+Workflow `.github/workflows/ci_cd.yml` runs on every push and pull request to `main`.
+It prints the commit author, builds MemScope in Release mode, runs `ctest` and,
+for pushes to `main`, publishes a release `v0.1.N` with `memscope-linux-x86_64.tar.gz`.
 
 ## Dependencies
 
