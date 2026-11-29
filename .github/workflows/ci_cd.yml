@@ -1,0 +1,85 @@
+# CI/CD pipeline of MemScope: author info, build, tests, release.
+
+name: CI_CD
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BUILD_DIR: build
+  PACKAGE: memscope-linux-x86_64
+
+jobs:
+  author:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Print author information
+        run: |
+          echo "Event:          ${{ github.event_name }}"
+          echo "Triggered by:   ${{ github.actor }}"
+          echo "Branch:         ${{ github.ref_name }}"
+          echo "Commit:         $(git log -1 --format=%H)"
+          echo "Commit author:  $(git log -1 --format='%an <%ae>')"
+          echo "Commit date:    $(git log -1 --format=%cd --date=iso)"
+          echo "Commit message: $(git log -1 --format=%s)"
+
+  build:
+    needs: author
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config libgtk-3-dev \
+                                  gcc-arm-none-eabi binutils-arm-none-eabi
+
+      - name: Configure
+        run: cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build "$BUILD_DIR" --parallel
+
+      - name: Test
+        run: ctest --test-dir "$BUILD_DIR" --output-on-failure
+
+      - name: Package
+        run: |
+          mkdir -p "$PACKAGE"
+          cp "$BUILD_DIR/memscope" data/mcu_db.csv README.md "$PACKAGE/"
+          tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE }}
+          path: ${{ env.PACKAGE }}.tar.gz
+
+  release:
+    needs: build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.PACKAGE }}
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v0.1.${{ github.run_number }}
+        run: |
+          gh release create "$TAG" "$PACKAGE.tar.gz" \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "MemScope $TAG" \
+            --notes "Automatic build of commit ${{ github.sha }} by ${{ github.actor }}."
